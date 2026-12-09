@@ -1,6 +1,9 @@
 -- memo: select terminal text, press one key, and write a note on it.
 -- The quote and the note are typed into the focused pane's input at once.
 -- Selecting copies only with Rex's "Copy on Select" setting on.
+-- In a diff pane, the note goes to the pane the diff was opened from.
+
+local has_diff, diff = pcall(require, "diff")
 
 local KEY = "alt+m"
 local VERDICTS = { "yes", "no", "これを説明して", "よく分からない" }
@@ -60,12 +63,14 @@ rex.action{
 
     local note = trim(type(picked) == "table" and picked.text or picked)
     if note == "" then return end
+    local target = has_diff and diff.source_of(ctx.block_id) or ctx.block_id
     local _, err = rex.block.call("com.superlogical.terminal", "write", {
       session_id = ctx.session_id,
-      block_id = ctx.block_id,
+      block_id = target,
       data = format(quote, note),
     })
     if err then error("memo: " .. err) end
+    if target ~= ctx.block_id then rex.session.focus_block{ block_id = target } end
   end,
 }
 

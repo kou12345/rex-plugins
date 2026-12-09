@@ -4,8 +4,28 @@ Extensions for the [Rex](https://www.superlogical.com/rex) terminal.
 
 | Name | Kind | What it does |
 | --- | --- | --- |
+| [diff](#diff) | Rex Lua module | Show the git changes of the focused pane's repository in a pane beside it, redrawn as they change. |
 | [memo](#memo) | Rex Lua module | Select terminal text, press one key, write a note: the quote and the note are typed into the focused pane's input. |
 | [rex-agent](#rex-agent) | Agent skill | Your coding agent hands a task to another one (Codex, Antigravity `agy`, Claude Code) in a visible Rex pane, waits for it, and reads the answer. |
+
+## diff
+
+Press `Option+D` in an agent's pane (or any pane inside a git repository). A
+pane opens beside it with the repository's changes against `HEAD`, including
+new untracked files, and redraws whenever they change. Press `Option+D` again
+in either pane to close it.
+
+Select lines in the diff and press `Option+M` ([memo](#memo)): the note goes to
+the pane the diff was opened from, so you can review an agent's changes and
+reply without leaving Rex.
+
+Uses [delta](https://github.com/dandavison/delta) when it is installed, and
+plain `git diff` otherwise.
+
+### Install
+
+Copy `rex/diff.lua` into `~/.config/rex/`, add `require("diff")` to `init.lua`,
+and run `rex config reload`.
 
 ## memo
 
