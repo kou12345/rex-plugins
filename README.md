@@ -5,7 +5,7 @@ Extensions for the [Rex](https://www.superlogical.com/rex) terminal.
 | Name | Kind | What it does |
 | --- | --- | --- |
 | [memo](#memo) | Rex Lua module | Select terminal text, press one key, write a note: the quote and the note are typed into the focused pane's input. |
-| [rex-agent](#rex-agent) | Claude Code skill | Claude Code hands a task to another coding agent (Codex, Antigravity `agy`, Claude Code) in a visible Rex pane, waits for it, and reads the answer. |
+| [rex-agent](#rex-agent) | Agent skill | Your coding agent hands a task to another one (Codex, Antigravity `agy`, Claude Code) in a visible Rex pane, waits for it, and reads the answer. |
 
 ## memo
 
@@ -46,9 +46,9 @@ macOS only: it reads the clipboard with `pbpaste`.
 
 ## rex-agent
 
-A Claude Code skill.
-Ask Claude Code something like "have codex review this diff" while it runs in a
-Rex pane. It opens the agent in a pane to its right, sends the prompt, and
+A skill for Claude Code, Codex, or Antigravity.
+Ask your agent something like "have codex review this diff" while it runs in a
+Rex pane. It opens the other agent in a pane to its right, sends the prompt, and
 waits until the agent reports it is done, then reads the agent's screen. You
 can watch the agent and type into its pane at any time.
 
@@ -59,8 +59,11 @@ skill stops and tells you instead of answering for you.
 
 ### Install
 
+Copy `skills/rex-agent` into your agent's skills directory, for example:
+
 ```sh
-cp -R claude-skill/rex-agent ~/.claude/skills/
+cp -R skills/rex-agent ~/.claude/skills/   # Claude Code
+cp -R skills/rex-agent ~/.agents/skills/   # Codex
 ```
 
 Requires `rex`, `jq`, and the agent CLIs you want to call.
@@ -68,7 +71,7 @@ Requires `rex`, `jq`, and the agent CLIs you want to call.
 ### Use it directly
 
 ```sh
-R=~/.claude/skills/rex-agent/rex-agent
+R=~/.claude/skills/rex-agent/rex-agent   # where you installed it
 $R run codex --cwd "$PWD" -- "Review the diff in this repo for bugs."
 $R send BLOCK -- "Follow-up prompt"
 $R wait BLOCK
@@ -77,4 +80,4 @@ $R close BLOCK
 ```
 
 It must run inside a Rex pane (`REX_BLOCK` set). See
-[`SKILL.md`](claude-skill/rex-agent/SKILL.md) for the output format.
+[`SKILL.md`](skills/rex-agent/SKILL.md) for the output format.
