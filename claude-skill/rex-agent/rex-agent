@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# Run another coding agent (codex, agy, claude, ...) in a Rex pane beside the
+# caller, hand it a prompt, wait for it to finish, and print what it said.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WAIT_LUA="$HERE/wait.lua"
+
+usage() {
+  cat >&2 <<'USAGE'
+usage:
+  rex-agent run  AGENT [--cwd DIR] [--for DURATION] [--lines N] -- PROMPT
+  rex-agent send BLOCK [--for DURATION] [--lines N] -- PROMPT
+  rex-agent wait BLOCK [--for DURATION] [--lines N]
+  rex-agent read BLOCK [--lines N]
+  rex-agent close BLOCK
+
+AGENT is codex, agy, claude, or any command line. DURATION defaults to 9m.
+Output: a JSON status line ({"state": done|blocked|error|exited|timeout, ...}),
+the block ID, then the last N lines (default 80) of the agent's screen.
+USAGE
+  exit 2
+}
+
+die() { echo "rex-agent: $*" >&2; exit 1; }
+
+agent_command() {
+  case "$1" in
+    codex)  echo "codex" ;;
+    agy)    echo "agy" ;;
+    claude) echo "claude" ;;
+    *)      echo "$1" ;;
+  esac
+}
+
+status_of() {
+  rex block call -s "$1" -b "$1" program_status '{}' 2>/dev/null \
+    | jq -r '[.records[]? | select((.id // "") == "")][0].state // "none"'
+}
+
+# Agents pass through short blocked states while starting (agy reports blocked
+# while signing in), so blocked counts only once it has lasted 8 seconds.
+wait_ready() {
+  local block="$1" state blocked_for=0
+  for _ in $(seq 1 90); do
+    state="$(status_of "$block")"
+    case "$state" in
+      idle|done) echo "ready"; return ;;
+      blocked) blocked_for=$((blocked_for + 1)); [ "$blocked_for" -ge 8 ] && { echo "blocked"; return; } ;;
+      *) blocked_for=0 ;;
+    esac
+    sleep 1
+  done
+  echo "not_ready"
+}
+
+report() {
+  local block="$1" lines="$2" status="$3"
+  echo "$status"
+  echo "block: $block"
+  echo "----- screen (last $lines lines) -----"
+  rex capture -s "$block" -b "$block" --trim | grep -v "^[[:space:]]*$" | tail -n "$lines"
+}
+
+wait_for() {
+  local block="$1" duration="$2" lines="$3"; shift 3
+  local out
+  if out="$(rex do -s "$block" --for "$duration" "$WAIT_LUA" block="$block" "$@" 2>&1)" && [ -n "$out" ]; then
+    report "$block" "$lines" "$(echo "$out" | grep '^{' | tail -1)"
+  else
+    report "$block" "$lines" '{"state":"timeout","msg":"still working; run: rex-agent wait '"$block"'"}'
+  fi
+}
+
+[ $# -ge 1 ] || usage
+cmd="$1"; shift
+[ -n "${REX_BLOCK:-}" ] || die "REX_BLOCK is not set: run this inside a Rex pane"
+
+target="${1:-}"; [ -n "$target" ] || usage; shift
+cwd="$PWD"; duration="9m"; lines=80; prompt=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --cwd) cwd="$2"; shift 2 ;;
+    --for) duration="$2"; shift 2 ;;
+    --lines) lines="$2"; shift 2 ;;
+    --) shift; prompt="$*"; break ;;
+    *) usage ;;
+  esac
+done
+
+case "$cmd" in
+  run)
+    [ -n "$prompt" ] || die "run needs a prompt after --"
+    # shellcheck disable=SC2046
+    block="$(rex split -b "$REX_BLOCK" --split right --focus=false --label "$target" -c "$cwd" --json \
+      -- $(agent_command "$target") | jq -r '.block_ids[0]')"
+    [ -n "$block" ] && [ "$block" != "null" ] || die "could not open a pane for $target"
+    ready="$(wait_ready "$block")"
+    if [ "$ready" != "ready" ]; then
+      report "$block" "$lines" '{"state":"'"$ready"'","msg":"the agent is not ready for a prompt (e.g. it asks to trust this folder or to sign in); ask the user to deal with it in its pane, then run: rex-agent send '"$block"' -- PROMPT"}'
+      exit 0
+    fi
+    wait_for "$block" "$duration" "$lines" prompt="$prompt"
+    ;;
+  send)
+    [ -n "$prompt" ] || die "send needs a prompt after --"
+    ready="$(wait_ready "$target")"
+    if [ "$ready" != "ready" ]; then
+      report "$target" "$lines" '{"state":"'"$ready"'","msg":"the agent is not ready for a prompt; ask the user to look at its pane"}'
+      exit 0
+    fi
+    wait_for "$target" "$duration" "$lines" prompt="$prompt"
+    ;;
+  wait)  wait_for "$target" "$duration" "$lines" ;;
+  read)  report "$target" "$lines" "{\"state\":\"$(status_of "$target")\"}" ;;
+  close) rex block close -s "$target" "$target" && echo "closed $target" ;;
+  *) usage ;;
+esac
